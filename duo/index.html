@@ -4,86 +4,65 @@
 body{margin:0;background:var(--papier);color:var(--encre);font:1.15rem/1.5 "Palatino Linotype",Palatino,Georgia,serif}main{max-width:36rem;margin:auto;padding:2rem 1rem 3rem}
 h1{font-size:1.7rem;font-weight:400;font-style:italic;color:var(--feu);margin:0 0 .4rem}button,input{font:inherit;color:inherit;min-height:48px;border-radius:12px 9px 13px 8px;border:1.5px solid var(--encre);padding:.4rem 1.1rem}button{cursor:pointer;background:var(--encre);color:#fbf5e6}button.clair{background:none;color:var(--encre)}input{background:#fbf5e6;min-width:0;flex:1}:focus-visible{outline:3px solid var(--feu);outline-offset:2px}
 form,.rang{display:flex;gap:.6rem;flex-wrap:wrap;margin:.8rem 0}#code{font-size:2.6rem;letter-spacing:.25em;margin:.3rem 0}#etat{border-left:4px solid var(--trait);padding:.2rem .9rem}#etat.relie{border-color:#4c7a3d}#etat.mal{border-color:var(--feu)}#fil{list-style:none;padding:0;margin:1rem 0;min-height:8rem}#fil li{padding:.35rem 0;border-bottom:1px solid var(--trait);overflow-wrap:anywhere}#fil small,.petit{color:var(--gris);font-size:1rem}
-details{margin-top:1.5rem;border-top:1px solid var(--trait);padding-top:.6rem}summary{cursor:pointer;min-height:44px;display:flex;align-items:center;text-decoration:underline}textarea{width:100%;font:1rem/1.3 monospace;color:inherit;background:#fbf5e6;border:1.5px solid var(--trait);border-radius:10px;padding:.6rem;resize:vertical}[role=alert]{color:var(--feu)}
 </style></head><body><main>
 <h1>Essai à deux</h1>
-<section id="debut"><p>Une personne crée la partie et envoie le code. L'autre l'écrit ici.</p><button id="creer">Créer une partie</button><form id="entrer"><input id="saisie" aria-label="Code de la partie" placeholder="Code" maxlength="9" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="clair">Rejoindre</button></form><p class="petit">Ne laisse entrer que quelqu'un que tu connais : pour se relier, vos deux PC se donnent leur adresse internet.</p>
-<details><summary>Si le code ne marche pas</summary><p>On peut se relier sans le service. L'un fabrique une invitation et l'envoie par message. L'autre la colle ici et renvoie la réponse.</p><button id="inviter" class="clair">Fabriquer une invitation</button><form id="recevoir"><input id="invit" aria-label="Invitation reçue" placeholder="Colle l'invitation reçue" autocomplete="off" spellcheck="false"><button class="clair">Accepter</button></form><p id="refus" role="alert"></p></details></section>
-<section id="partie" hidden><div id="montre" hidden><p>Ton code :</p><p id="code"></p><button id="copier" class="clair">Copier le code</button></div><div id="long" hidden><p id="quoi"></p><textarea id="texte" readonly rows="4" aria-label="Texte à envoyer"></textarea><button id="copier2" class="clair">Copier le texte</button><form id="conclure" hidden><input id="reponse" aria-label="Réponse reçue" placeholder="Colle la réponse reçue" autocomplete="off" spellcheck="false"><button>Relier</button></form><p id="refus2" role="alert"></p></div><p id="etat" role="status"></p><p id="detail" class="petit"></p><div id="parle" hidden><ul id="fil" aria-live="polite"></ul><form id="ecrire"><input id="mot" aria-label="Message" placeholder="Un message" maxlength="300" autocomplete="off"><button>Envoyer</button></form></div><button id="refaire" class="clair">Recommencer</button></section>
-</main><script>// LIEN : fait communiquer deux navigateurs, sans serveur à nous.
-// Un service public gratuit (PeerJS) les présente avec un code. Ensuite les messages vont d'un PC à l'autre, chiffrés, sans passer par lui.
-// l = new Lien({etat(nom, detail), recu(donnee)}) ; l.creer() donne le code ; l.rejoindre(code) ; l.envoie(donnee) ; l.ferme()
-// États : accueil, attend, cherche, relie, coupe, inconnu, bloque, plein, sansreseau, perdue (sans service, une liaison coupée ne revient pas).
-// Sans aucun service : a=await l.invite() ; l'autre fait b=await l.accepte(a) ; puis l.conclut(b). Les deux textes s'envoient par message.
+<section id="debut"><p>Une personne crée la partie et envoie le code. L'autre l'écrit ici.</p><button id="creer">Créer une partie</button><form id="entrer"><input id="saisie" aria-label="Code de la partie" placeholder="Code" maxlength="9" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="clair">Rejoindre</button></form><p class="petit">Ne donne le code qu'à la personne avec qui tu joues.</p></section>
+<section id="partie" hidden><div id="montre" hidden><p>Ton code :</p><p id="code"></p><button id="copier" class="clair">Copier le code</button></div><p id="etat" role="status"></p><p id="detail" class="petit"></p><div id="parle" hidden><ul id="fil" aria-live="polite"></ul><form id="ecrire"><input id="mot" aria-label="Message" placeholder="Un message" maxlength="300" autocomplete="off"><button>Envoyer</button></form></div><button id="refaire" class="clair">Recommencer</button></section>
+</main><script>// LIEN : fait communiquer deux appareils par un relais. Aucune connexion directe, donc rien à bloquer pour les box.
+// Les relais sont publics et gratuits (MQTT). Les messages y passent chiffrés : seul le code de la partie permet de les lire.
+// l = new Lien({etat(nom), recu(donnee), delai(ms)}) ; l.creer() donne le code ; l.rejoindre(code) ; l.envoie(donnee) ; l.ferme()
+// États : accueil, attend, cherche, relie, coupe, inconnu, plein, sansreseau.
 class Lien{
- static SERVICE="wss://0.peerjs.com/peerjs";                       // service partagé : il refuse ceux qui insistent, d'où les PAUSES
- static PAUSES=[5,20];
+ static RELAIS=["wss://broker.hivemq.com:8884/mqtt","wss://broker.emqx.io:8084/mqtt"];   // les deux en même temps : il suffit qu'un seul marche
+ static PAUSES=[2,5,10,20,30,30,30];
  static LETTRES="ABCDEFGHJKMNPQRSTUVWXYZ23456789";                  // sans I, L, O, 0, 1 : on les confond
  static hasard=n=>[...crypto.getRandomValues(new Uint32Array(n))].map(x=>Lien.LETTRES[x%Lien.LETTRES.length]).join("");
  static propre=c=>String(c).toUpperCase().replace(/[^A-Z0-9]/g,"");
- constructor(o){this.o=o;this.moi="gage47-"+Lien.hasard(12);this.jeton=Lien.hasard(12);this.remise();this.essais=0;this.nom=""}
- remise(){this.n=0;this.vus=0;this.attente=[]}                       // numéros des messages : rien ne se perd et rien n'arrive deux fois
- etat(nom,detail){if(this.fini||nom===this.nom)return;this.nom=nom;this.o.etat?.(nom,detail)}
- creer(){this.hote=true;this.code=Lien.hasard(6);this.moi="gage47-"+this.code;this.etat("accueil");this.annuaire();return this.code}
- rejoindre(code){this.hote=false;this.code=Lien.propre(code);this.autre="gage47-"+this.code;this.etat("cherche");this.annuaire()}
- // ---- le service qui présente ----
- annuaire(){if(this.fini)return;const w=this.ws=new WebSocket(`${Lien.SERVICE}?key=peerjs&id=${this.moi}&token=${this.jeton}&version=1.5.4`);let vu=false;
-  w.onmessage=e=>{if(w!==this.ws)return;const m=JSON.parse(e.data);
-   if(m.type==="OPEN"){vu=true;this.rates=0;clearInterval(this.coeur);this.coeur=setInterval(()=>this.dit({type:"HEARTBEAT"}),5000);if(this.hote){if(!this.ouvert())this.etat(this.autre?"coupe":"attend")}else if(!this.ouvert())this.appelle()}
-   else if(m.type==="ID-TAKEN"&&this.hote&&!vu&&!this.autre){this.code=Lien.hasard(6);this.moi="gage47-"+this.code;w.close();this.o.code?.(this.code)}
-   else if(m.type==="OFFER"&&this.hote)this.repond(m);
-   else if(m.src&&m.src===this.autre&&m.payload?.appel===this.appel){if(m.type==="ANSWER")m.payload.plein?this.arrete("plein"):this.pose(m.payload.sdp);else if(m.type==="CANDIDATE")this.piste(m.payload.ice)}
-   else if(m.type==="EXPIRE"&&!this.hote&&!this.ouvert()){if(!this.deja)this.arrete("inconnu")}};
-  w.onclose=()=>{if(w!==this.ws||this.fini)return;clearInterval(this.coeur);this.rates=(this.rates||0)+1;if(this.rates>Lien.PAUSES.length){if(!this.ouvert())this.arrete("sansreseau");return}this.retour=setTimeout(()=>this.annuaire(),1000*Lien.PAUSES[Math.min(this.rates,Lien.PAUSES.length)-1])}}
- dit(m){if(this.ws?.readyState===1)this.ws.send(JSON.stringify(m))}
- // ---- sans service : deux textes à s'envoyer ----
- static emballe=d=>btoa(JSON.stringify({type:d.type,sdp:d.sdp}));
- static deballe(t,type){const d=JSON.parse(atob(String(t).replace(/\s/g,"")));if(d.type!==type||typeof d.sdp!=="string")throw new Error("mauvais texte");return d}
- async complet(p){if(p.iceGatheringState!=="complete")await new Promise(r=>{p.addEventListener("icegatheringstatechange",()=>{if(p.iceGatheringState==="complete")r()});setTimeout(r,5000)});return Lien.emballe(p.localDescription)}
- async invite(){this.main=this.hote=true;const p=this.pair();this.canal(p.createDataChannel("jeu"));await p.setLocalDescription(await p.createOffer());const t=await this.complet(p);this.etat("attend");return t}
- async accepte(t){const d=Lien.deballe(t,"offer");this.main=true;const p=this.pair();p.ondatachannel=e=>this.canal(e.channel);await this.pose(d);await p.setLocalDescription(await p.createAnswer());const r=await this.complet(p);this.etat("attend");return r}
- async conclut(t){const d=Lien.deballe(t,"answer");if(this.pc?.signalingState!=="have-local-offer")throw new Error("pas au bon moment");await this.pose(d);this.etat("cherche")}
- // ---- la connexion directe ----
- pair(){this.lache();this.pistes=[];this.pret=false;const appel=this.appel,p=this.pc=new RTCPeerConnection({iceServers:[{urls:["stun:stun.l.google.com:19302","stun:stun.cloudflare.com:3478"]}]});
-  p.onicecandidate=e=>{if(e.candidate&&p===this.pc)this.dit({type:"CANDIDATE",dst:this.autre,payload:{appel,ice:e.candidate.toJSON()}})};
-  p.onconnectionstatechange=()=>{if(p!==this.pc)return;if(p.connectionState==="failed"){if(!(this.main&&!this.hote&&!this.deja))this.perdu()}else if(p.connectionState==="disconnected")setTimeout(()=>{if(p===this.pc&&p.connectionState!=="connected")this.perdu()},4000)};return p}
- async appelle(){if(this.fini||this.hote||this.ouvert())return;this.appel=Lien.hasard(8);this.essais++;const p=this.pair(),appel=this.appel;this.canal(p.createDataChannel("jeu"));
-  await p.setLocalDescription(await p.createOffer());if(p!==this.pc)return;this.dit({type:"OFFER",dst:this.autre,payload:{appel,sdp:p.localDescription.toJSON()}});
-  clearTimeout(this.veille);this.veille=setTimeout(()=>{if(!this.ouvert()&&p===this.pc)this.perdu()},15000)}
- async repond(m){const x=m.payload;if(this.autre&&this.autre!==m.src&&this.ouvert())return this.dit({type:"ANSWER",dst:m.src,payload:{appel:x.appel,plein:true}});
-  if(this.autre!==m.src){this.remise();this.autre=m.src}this.appel=x.appel;const p=this.pair();p.ondatachannel=e=>this.canal(e.channel);
-  await this.pose(x.sdp);if(p!==this.pc)return;await p.setLocalDescription(await p.createAnswer());if(p===this.pc)this.dit({type:"ANSWER",dst:this.autre,payload:{appel:x.appel,sdp:p.localDescription.toJSON()}})}
- async pose(sdp){const p=this.pc;await p.setRemoteDescription(sdp);if(p!==this.pc)return;this.pret=true;for(const i of this.pistes.splice(0))await p.addIceCandidate(i).catch(()=>{})}
- piste(i){this.pret?this.pc.addIceCandidate(i).catch(()=>{}):this.pistes.push(i)}
- canal(c){this.dc=c;c.onopen=()=>{if(c!==this.dc)return;this.essais=0;this.deja=true;this.etat("relie");this.entendu=Date.now();clearInterval(this.pouls);this.pouls=setInterval(()=>{if(Date.now()-this.entendu>12000)return this.perdu();this.brut({p:performance.now()})},3000);for(const m of this.attente)this.brut(m)};
-  c.onclose=()=>{if(c===this.dc)this.perdu()};
-  c.onmessage=e=>{if(c!==this.dc)return;this.entendu=Date.now();let m;try{m=JSON.parse(e.data)}catch{return}
-   if("p"in m)this.brut({q:m.p});else if("q"in m){this.delai=Math.round(performance.now()-m.q);this.o.delai?.(this.delai)}
-   else if("a"in m)this.attente=this.attente.filter(x=>x.n>m.a);
-   else if(m.n===this.vus+1){this.vus=m.n;this.brut({a:m.n});this.o.recu?.(m.d)}else if(m.n<=this.vus)this.brut({a:this.vus})}}
- ouvert(){return this.dc?.readyState==="open"}
- brut(m){if(this.ouvert())this.dc.send(JSON.stringify(m))}
- envoie(d){const m={n:++this.n,d};this.attente.push(m);this.brut(m)}
- async chemin(){let r="";const s=await this.pc?.getStats();s?.forEach(x=>{if(x.type==="candidate-pair"&&x.nominated&&x.state==="succeeded"){const l=s.get(x.localCandidateId)?.candidateType,d=s.get(x.remoteCandidateId)?.candidateType;r=l==="host"&&d==="host"?"même réseau":"par internet"}});return r}
- perdu(){this.lache();if(this.fini)return;if(this.rates>Lien.PAUSES.length)return this.arrete("sansreseau");if(this.main)return this.arrete(this.deja?"perdue":"bloque");if(!this.deja&&this.essais>=3)return this.arrete("bloque");this.etat(this.deja?"coupe":this.hote?"attend":"cherche");if(!this.hote){clearTimeout(this.rappel);this.rappel=setTimeout(()=>{if(this.ws?.readyState===1)this.appelle()},1500)}}
- lache(){clearInterval(this.pouls);clearTimeout(this.veille);const p=this.pc,c=this.dc;this.pc=this.dc=null;c?.close();p?.close()}
+ constructor(o){this.o=o;this.moi=Lien.hasard(10);this.n=0;this.vus=0;this.attente=[];this.nom="";this.fils=[]}
+ etat(nom){if(this.fini||nom===this.nom)return;this.nom=nom;this.o.etat?.(nom)}
+ creer(){this.hote=true;this.code=Lien.hasard(6);this.etat("accueil");this.ouvre();return this.code}
+ rejoindre(code){this.hote=false;this.code=Lien.propre(code);this.etat("cherche");this.ouvre()}
+ async ouvre(){const t=new TextEncoder(),b=await crypto.subtle.importKey("raw",t.encode(this.code),"PBKDF2",false,["deriveBits"]),x=new Uint8Array(await crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt:t.encode("le-dernier-gage-duo"),iterations:200000},b,384));
+  this.cle=await crypto.subtle.importKey("raw",x.slice(0,32),"AES-GCM",false,["encrypt","decrypt"]);this.sujet="gage47/"+[...x.slice(32)].map(v=>v.toString(16).padStart(2,"0")).join("");if(this.fini)return;
+  Lien.RELAIS.forEach((u,i)=>this.branche(u,i));this.pouls=setInterval(()=>this.bat(),2000);this.reveil=()=>{if(document.visibilityState==="visible")this.reprend()};addEventListener("online",this.reveil);document.addEventListener("visibilitychange",this.reveil)}
+ // internet revient, ou la page revient à l'écran : on n'attend pas la prochaine pause
+ reprend(){if(this.fini)return;this.fils.forEach((f,i)=>{if(f.ws.readyState>1&&(f.rates||f.mort)){clearTimeout(f.retour);f.mort=false;f.rates=1;this.branche(Lien.RELAIS[i],i)}});this.bat()}
+ // ---- un relais : juste ce qu'il faut du protocole MQTT ----
+ static trame(type,...m){const c=m.flatMap(x=>typeof x==="string"?(b=>[b.length>>8,b.length&255,...b])(new TextEncoder().encode(x)):[...x]),l=[];let n=c.length;do{l.push(n%128|(n>127?128:0));n=n>>7}while(n);return new Uint8Array([type,...l,...c])}
+ branche(u,i){if(this.fini)return;const f=this.fils[i]??={rates:0},w=f.ws=new WebSocket(u,"mqtt");w.binaryType="arraybuffer";let r=new Uint8Array(0);
+  w.onopen=()=>w.send(Lien.trame(0x10,"MQTT",[4,2,0,60],"g47"+Lien.hasard(16)));
+  w.onmessage=e=>{const d=new Uint8Array(e.data),z=new Uint8Array(r.length+d.length);z.set(r);z.set(d,r.length);r=z;
+   for(;;){let n=0,k=1,m=1;if(r.length<2)return;for(;;){if(k>=r.length||k>4)return;const b=r[k++];n+=(b&127)*m;m*=128;if(!(b&128))break}if(r.length<k+n)return;const t=r[0]>>4,c=r.slice(k,k+n);r=r.slice(k+n);
+    if(t===2){if(c[1])return w.close();w.send(Lien.trame(0x82,[0,1],this.sujet,[0]))}
+    else if(t===9){if(c[2]>2)return w.close();f.pret=true;f.rates=0;if(this.hote&&!this.autre)this.etat("attend");this.bat()}
+    else if(t===3){const l=c[0]<<8|c[1];this.lit(c.slice(2+l))}}};
+  w.onclose=()=>{f.pret=false;if(this.fini)return;const p=Lien.PAUSES[f.rates++]??(this.autre?Lien.PAUSES.at(-1):0);if(p)f.retour=setTimeout(()=>this.branche(u,i),p*1000);else f.mort=true;if(!this.fils.some(x=>x.pret)&&this.fils.every(x=>x.rates>1||x.mort)&&this.nom!=="relie")this.etat("sansreseau")}}
+ async dit(m){if(!this.cle)return;const iv=crypto.getRandomValues(new Uint8Array(12)),c=new Uint8Array(await crypto.subtle.encrypt({name:"AES-GCM",iv},this.cle,new TextEncoder().encode(JSON.stringify({de:this.moi,...m})))),b=new Uint8Array(12+c.length);b.set(iv);b.set(c,12);
+  for(const f of this.fils)if(f.pret&&f.ws.readyState===1)f.ws.send(Lien.trame(0x30,this.sujet,b))}
+ // ---- les messages. Tout passe par les deux relais : les numéros enlèvent les doubles et remettent dans l'ordre ----
+ async lit(b){let m;try{m=JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:b.slice(0,12)},this.cle,b.slice(12))))}catch{return}if(this.fini||m.de===this.moi||m.pour&&m.pour!==this.moi)return;
+  if(m.k==="salut"){if(!this.hote)return;if(this.autre&&this.autre!==m.de)return this.dit({k:"plein",pour:m.de});this.autre=m.de;this.dit({k:"ok",pour:m.de});return this.la()}
+  if(m.k==="plein"){if(!this.autre)this.arrete("plein");return}if(m.k==="ok"&&!this.hote&&!this.autre)this.autre=m.de;if(m.de!==this.autre)return;this.la();
+  if(m.k==="adieu")return this.etat("coupe");if("p"in m)this.dit({q:m.p,pour:this.autre});else if("q"in m){this.ms=Math.round(performance.now()-m.q);this.o.delai?.(this.ms)}
+  else if("a"in m)this.attente=this.attente.filter(x=>x.n>m.a);else if("n"in m){if(m.n===this.vus+1){this.vus=m.n;this.o.recu?.(m.d)}this.dit({a:this.vus,pour:this.autre})}}
+ la(){this.entendu=Date.now();const avant=this.nom;this.etat("relie");if(avant!=="relie")this.renvoie()}
+ renvoie(){for(const m of this.attente.slice(0,20))this.dit({...m,pour:this.autre})}
+ bat(){if(this.fini)return;this.tour=(this.tour||0)+1;const t=Date.now();if(this.tour%10===0)for(const f of this.fils)if(f.pret&&f.ws.readyState===1)f.ws.send(new Uint8Array([0xC0,0]));
+  if(!this.autre){if(!this.hote&&this.fils.some(f=>f.pret)){this.debut??=t;if(t-this.debut>16000)return this.arrete("inconnu");this.dit({k:"salut"})}return}
+  if(t-this.entendu>11000)this.etat("coupe");if(this.nom==="coupe"&&!this.hote)this.dit({k:"salut"});this.renvoie();this.dit({p:performance.now(),pour:this.autre})}
+ envoie(d){const m={n:++this.n,d};this.attente.push(m);if(this.autre)this.dit({...m,pour:this.autre})}
  arrete(nom){this.etat(nom);this.ferme()}
- ferme(){this.fini=true;clearTimeout(this.retour);clearTimeout(this.rappel);clearInterval(this.coeur);this.lache();this.ws?.close()}
+ ferme(){if(this.fini)return;if(this.autre)this.dit({k:"adieu",pour:this.autre});this.fini=true;clearInterval(this.pouls);removeEventListener("online",this.reveil);document.removeEventListener("visibilitychange",this.reveil);for(const f of this.fils){clearTimeout(f.retour);const w=f.ws;setTimeout(()=>w?.close(),300)}}
 }
 
-const $=i=>document.getElementById(i),DIT={accueil:"Connexion au service.",attend:"En attente de l'autre personne. Garde cette page ouverte.",cherche:"On cherche l'autre PC.",relie:"Vous êtes reliés.",coupe:"La liaison est coupée. On réessaie.",inconnu:"Aucune partie avec ce code. Vérifie-le, et que la page de l'autre est bien ouverte.",bloque:"Les deux PC se sont trouvés mais n'arrivent pas à se parler. Une des deux box bloque.",perdue:"La liaison est perdue. Il faut refaire une invitation.",plein:"Il y a déjà deux personnes dans cette partie.",sansreseau:"Le service refuse ou ne répond pas. Attends un moment avant de recommencer, ou passe par l'invitation."};
+const $=i=>document.getElementById(i),DIT={accueil:"Connexion au relais.",attend:"En attente de l'autre personne. Garde cette page ouverte.",cherche:"On cherche l'autre personne.",relie:"Vous êtes reliés.",coupe:"On n'entend plus l'autre. Tes messages partiront à son retour.",inconnu:"Aucune partie avec ce code. Vérifie-le, et que la page de l'autre est bien ouverte.",plein:"Il y a déjà deux personnes dans cette partie.",sansreseau:"Aucun relais ne répond. Vérifie ta connexion internet."};
 let lien;
 const ligne=(qui,t)=>{const l=document.createElement("li"),s=document.createElement("small");s.textContent=qui+" : ";l.append(s,t);$("fil").append(l);l.scrollIntoView({block:"nearest"})};
-function lance(code,sans){$("debut").hidden=true;$("partie").hidden=false;$("refaire").focus();
- lien=new Lien({etat(n){$("etat").textContent=DIT[n];$("etat").className=n==="relie"?"relie":/inconnu|bloque|perdue|plein|sansreseau|coupe/.test(n)?"mal":"";if(n==="relie"){$("parle").hidden=false;$("montre").hidden=$("long").hidden=true;$("mot").focus()}else $("detail").textContent=""},
-  code(c){$("code").textContent=c},recu(d){if(typeof d?.t==="string")ligne("L'autre",d.t.slice(0,300))},async delai(ms){const c=await lien.chemin();if(lien.nom==="relie")$("detail").textContent=`Réponse en ${ms} millisecondes${c?", "+c:""}.`}});
- if(sans)return;if(code)lien.rejoindre(code);else{$("code").textContent=lien.creer();$("montre").hidden=false}}
+function lance(code){$("debut").hidden=true;$("partie").hidden=false;$("refaire").focus();
+ lien=new Lien({etat(n){$("etat").textContent=DIT[n];$("etat").className=n==="relie"?"relie":/inconnu|plein|sansreseau|coupe/.test(n)?"mal":"";if(n==="relie"){$("parle").hidden=false;$("montre").hidden=true;$("mot").focus()}else $("detail").textContent=""},
+  code(c){$("code").textContent=c},recu(d){if(typeof d?.t==="string")ligne("L'autre",d.t.slice(0,300))},delai(ms){if(lien.nom==="relie")$("detail").textContent=`Réponse en ${ms} millisecondes.`}});
+ if(code)lien.rejoindre(code);else{$("code").textContent=lien.creer();$("montre").hidden=false}}
 $("creer").onclick=()=>lance();$("entrer").onsubmit=e=>{e.preventDefault();const c=Lien.propre($("saisie").value);c.length===6?lance(c):$("saisie").focus()};
-const montre=(t,hote)=>{$("long").hidden=false;$("texte").value=t;$("conclure").hidden=!hote;$("quoi").textContent=hote?"Envoie ce texte à l'autre personne, en entier. Elle te renverra une réponse.":"Renvoie ce texte à l'autre personne, en entier. Dès qu'elle l'aura collé, vous serez reliés."};
-$("inviter").onclick=async()=>{lance(null,true);montre(await lien.invite(),true)};
-$("recevoir").onsubmit=async e=>{e.preventDefault();const t=$("invit").value;try{Lien.deballe(t,"offer")}catch{$("refus").textContent="Ce n'est pas une invitation, ou il en manque un bout.";return}lance(null,true);try{montre(await lien.accepte(t),false)}catch{lien.arrete("bloque")}};
-$("conclure").onsubmit=async e=>{e.preventDefault();try{await lien.conclut($("reponse").value);$("long").hidden=true}catch{$("refus2").textContent="Ce n'est pas la bonne réponse, ou il en manque un bout."}};
-$("copier2").onclick=async()=>{try{await navigator.clipboard.writeText($("texte").value);$("copier2").textContent="Copié"}catch{$("texte").select()}};
 $("ecrire").onsubmit=e=>{e.preventDefault();const t=$("mot").value.trim();if(!t)return;lien.envoie({t});ligne("Toi",t);$("mot").value=""};
 $("copier").onclick=async()=>{try{await navigator.clipboard.writeText($("code").textContent);$("copier").textContent="Copié"}catch{getSelection().selectAllChildren($("code"))}};$("refaire").onclick=()=>location.reload();
 </script></body></html>
