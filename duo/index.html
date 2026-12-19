@@ -17,7 +17,7 @@ details{margin-top:1.5rem;border-top:1px solid var(--trait);padding-top:.6rem}su
 // Sans aucun service : a=await l.invite() ; l'autre fait b=await l.accepte(a) ; puis l.conclut(b). Les deux textes s'envoient par message.
 class Lien{
  static SERVICE="wss://0.peerjs.com/peerjs";                       // service partagé : il refuse ceux qui insistent, d'où les PAUSES
- static PAUSES=[3,10,30,60];
+ static PAUSES=[5,20];
  static LETTRES="ABCDEFGHJKMNPQRSTUVWXYZ23456789";                  // sans I, L, O, 0, 1 : on les confond
  static hasard=n=>[...crypto.getRandomValues(new Uint32Array(n))].map(x=>Lien.LETTRES[x%Lien.LETTRES.length]).join("");
  static propre=c=>String(c).toUpperCase().replace(/[^A-Z0-9]/g,"");
@@ -34,7 +34,7 @@ class Lien{
    else if(m.type==="OFFER"&&this.hote)this.repond(m);
    else if(m.src&&m.src===this.autre&&m.payload?.appel===this.appel){if(m.type==="ANSWER")m.payload.plein?this.arrete("plein"):this.pose(m.payload.sdp);else if(m.type==="CANDIDATE")this.piste(m.payload.ice)}
    else if(m.type==="EXPIRE"&&!this.hote&&!this.ouvert()){if(!this.deja)this.arrete("inconnu")}};
-  w.onclose=()=>{if(w!==this.ws||this.fini)return;clearInterval(this.coeur);this.rates=(this.rates||0)+1;if(this.rates>1&&!this.ouvert())this.etat("sansreseau");this.retour=setTimeout(()=>this.annuaire(),1000*Lien.PAUSES[Math.min(this.rates,Lien.PAUSES.length)-1])}}
+  w.onclose=()=>{if(w!==this.ws||this.fini)return;clearInterval(this.coeur);this.rates=(this.rates||0)+1;if(this.rates>Lien.PAUSES.length){if(!this.ouvert())this.arrete("sansreseau");return}this.retour=setTimeout(()=>this.annuaire(),1000*Lien.PAUSES[Math.min(this.rates,Lien.PAUSES.length)-1])}}
  dit(m){if(this.ws?.readyState===1)this.ws.send(JSON.stringify(m))}
  // ---- sans service : deux textes à s'envoyer ----
  static emballe=d=>btoa(JSON.stringify({type:d.type,sdp:d.sdp}));
@@ -65,13 +65,13 @@ class Lien{
  brut(m){if(this.ouvert())this.dc.send(JSON.stringify(m))}
  envoie(d){const m={n:++this.n,d};this.attente.push(m);this.brut(m)}
  async chemin(){let r="";const s=await this.pc?.getStats();s?.forEach(x=>{if(x.type==="candidate-pair"&&x.nominated&&x.state==="succeeded"){const l=s.get(x.localCandidateId)?.candidateType,d=s.get(x.remoteCandidateId)?.candidateType;r=l==="host"&&d==="host"?"même réseau":"par internet"}});return r}
- perdu(){this.lache();if(this.fini)return;if(this.main)return this.arrete(this.deja?"perdue":"bloque");if(!this.deja&&this.essais>=3)return this.arrete("bloque");this.etat(this.deja?"coupe":this.hote?"attend":"cherche");if(!this.hote){clearTimeout(this.rappel);this.rappel=setTimeout(()=>{if(this.ws?.readyState===1)this.appelle()},1500)}}
+ perdu(){this.lache();if(this.fini)return;if(this.rates>Lien.PAUSES.length)return this.arrete("sansreseau");if(this.main)return this.arrete(this.deja?"perdue":"bloque");if(!this.deja&&this.essais>=3)return this.arrete("bloque");this.etat(this.deja?"coupe":this.hote?"attend":"cherche");if(!this.hote){clearTimeout(this.rappel);this.rappel=setTimeout(()=>{if(this.ws?.readyState===1)this.appelle()},1500)}}
  lache(){clearInterval(this.pouls);clearTimeout(this.veille);const p=this.pc,c=this.dc;this.pc=this.dc=null;c?.close();p?.close()}
  arrete(nom){this.etat(nom);this.ferme()}
  ferme(){this.fini=true;clearTimeout(this.retour);clearTimeout(this.rappel);clearInterval(this.coeur);this.lache();this.ws?.close()}
 }
 
-const $=i=>document.getElementById(i),DIT={accueil:"Connexion au service.",attend:"En attente de l'autre personne. Garde cette page ouverte.",cherche:"On cherche l'autre PC.",relie:"Vous êtes reliés.",coupe:"La liaison est coupée. On réessaie.",inconnu:"Aucune partie avec ce code. Vérifie-le, et que la page de l'autre est bien ouverte.",bloque:"Les deux PC se sont trouvés mais n'arrivent pas à se parler. Une des deux box bloque.",perdue:"La liaison est perdue. Il faut refaire une invitation.",plein:"Il y a déjà deux personnes dans cette partie.",sansreseau:"Le service ne répond pas, ou il a trop de monde. On réessaie toutes les minutes."};
+const $=i=>document.getElementById(i),DIT={accueil:"Connexion au service.",attend:"En attente de l'autre personne. Garde cette page ouverte.",cherche:"On cherche l'autre PC.",relie:"Vous êtes reliés.",coupe:"La liaison est coupée. On réessaie.",inconnu:"Aucune partie avec ce code. Vérifie-le, et que la page de l'autre est bien ouverte.",bloque:"Les deux PC se sont trouvés mais n'arrivent pas à se parler. Une des deux box bloque.",perdue:"La liaison est perdue. Il faut refaire une invitation.",plein:"Il y a déjà deux personnes dans cette partie.",sansreseau:"Le service refuse ou ne répond pas. Attends un moment avant de recommencer, ou passe par l'invitation."};
 let lien;
 const ligne=(qui,t)=>{const l=document.createElement("li"),s=document.createElement("small");s.textContent=qui+" : ";l.append(s,t);$("fil").append(l);l.scrollIntoView({block:"nearest"})};
 function lance(code,sans){$("debut").hidden=true;$("partie").hidden=false;$("refaire").focus();
