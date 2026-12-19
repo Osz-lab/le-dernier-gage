@@ -3252,7 +3252,7 @@ function tire(E,r){const k="@"+r,l=reserve(r).filter(i=>{const n=HISTOIRE[i];ret
  if(!l.length&&r==="gage")return tire(E,"lice");if(!l.length&&k.startsWith("@rv"))return k<"@rv3"?suivant(E):tire(E,"lice");
  const id=l.find((_,i)=>(x-=poids[i])<0)??l.at(-1);E.vus.push(id);return id}
 // les Gages qu'une scène peut faire venir : tous, ou seulement ceux qui ont une raison
-const croises=(E,n)=>libres(E).filter(i=>(!n.lien||E.gages[i].lien===n.lien)&&(!n.vie||E.vies?.[n.vie][i]&&(!["paire","chasse"].includes(n.vie)||viv(E,E.vies[n.vie][i]))));
+const croises=(E,n)=>libres(E).filter(i=>(!n.lien||E.gages[i].lien===n.lien&&(n.lien!=="haine"||E.gages[i].pour))&&(!n.vie||E.vies?.[n.vie][i]&&(!["paire","chasse"].includes(n.vie)||viv(E,E.vies[n.vie][i]))));
 // les victoires où il ne reste que toi, et ce qui arrive à Valère
 const FINALES={fin_quitte:"toi, ou ⟦l'eau¦la glace¦le gravier¦le vide⟧",fin_cache:"⟦l'eau¦le froid¦le gravier¦le verre⟧, en te cherchant",fin_piege:"ton piège",fin_parole:"les Régisseurs"};
 const viv=(E,i)=>!!E.gages[i]&&!E.gages[i].mort;
