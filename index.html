@@ -4,7 +4,7 @@
 <style>
 :root{--papier:#ece5d8;--encre:#1d1a18;--gris:#675e55;--feu:#b3390e;--pre:#566b25;--eau:#2f6f8f;--ocre:#a56f0d;--trait:#1d1a1833}
 *{box-sizing:border-box}
-body{transition:background 1.6s}body[data-moment=nuit]{--papier:#dbe0e8}body[data-moment=aube]{--papier:#f1e2d7}body[data-moment=soir]{--papier:#eeddc6}body[data-moment=feu]{--papier:#f1dcc7}body[data-moment=neige]{--papier:#e7ecef}body[data-moment=pluie]{--papier:#dde3e1}body[data-moment=auree]{--papier:#f0e6c8}body[data-moment=regie]{--papier:#dde2e6}
+body{transition:background 1.6s}body[data-moment=nuit]{--papier:#dbe0e8}body[data-moment=aube]{--papier:#f1e2d7}body[data-moment=soir]{--papier:#f2e4d0}body[data-moment=feu]{--papier:#f1dcc7}body[data-moment=neige]{--papier:#e7ecef}body[data-moment=pluie]{--papier:#dde3e1}body[data-moment=auree]{--papier:#f0e6c8}body[data-moment=regie]{--papier:#dde2e6}
 body{margin:0;background:var(--papier);color:var(--encre);font-family:"Palatino Linotype",Palatino,"Book Antiqua",Georgia,serif;min-height:100vh}
 #vue{transition:background 1.6s;background:var(--papier);--h:60vh;width:100%;height:var(--h);max-width:calc(var(--h)*16/9);margin:0 auto;display:block}
 #texte{width:min(46rem,100%);margin:0 auto;padding:.3rem 1.25rem 2.5rem;opacity:0;transform:translateY(8px);transition:opacity .6s,transform .6s}
@@ -4069,7 +4069,7 @@ async function texture(src,gris){const i=new Image();i.src=src;await i.decode();
 const VIDE="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAAAAAAALAAAAAABAAEAAAICRAEAOw==";
 let feuille=[.925,.898,.847],feuilleB=feuille,ciel=0;
 // l'ambiance d'une scène : la couleur de la page, ce qui tombe du ciel, la musique
-const MOMENTS={jour:[.925,.898,.847],nuit:[.859,.878,.910],aube:[.945,.886,.843],soir:[.933,.867,.776],feu:[.945,.863,.780],neige:[.906,.925,.937],pluie:[.867,.890,.882],auree:[.941,.902,.784],regie:[.867,.886,.902]};
+const MOMENTS={jour:[.925,.898,.847],nuit:[.859,.878,.910],aube:[.945,.886,.843],soir:[.949,.894,.816],feu:[.945,.863,.780],neige:[.906,.925,.937],pluie:[.867,.890,.882],auree:[.941,.902,.784],regie:[.867,.886,.902]};
 function momentDe(id,n){const li=n.lice||n.plice?lieuDe(E):"";if(/^mort_(?!train|exemple|fuite)/.test(id))return["nuit",{neige:1,verre:6,carriere:4}[lieuDe(E)]||0];
  if(/feu|prime|enf_riviere|co_tourbe|ap_elian|e_cendres|lo_ferme|^r_cave|poele/.test(id))return["feu",2];if(/pluie|orage/.test(id))return["pluie",3];
  if(n.reserve==="nuit"||/^nuit_|^.n_|veille|so_|mem_garde|mem_nom|nuit/.test(id))return["nuit",{foret:5,neige:1,carriere:4,verre:6}[lieuDe(E)]];
