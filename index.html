@@ -2603,7 +2603,7 @@ const HISTOIRE={
    {lib:"Prendre la couverture du battant",donne:["cape"],e:{humanite:-3},suite:"Elle est épaisse et elle sent le métal. Dans ton dos, la cloche tinte un peu, sans faire exprès.",indice:"Cape grise · coûte Ce qu'il reste de toi"}]},
  mn_boite:{lice:true,reserve:"lice",si:["ed_mains"],poids:8,image:"mn_boite",titre:"La caisse d'épées",alt:"Illustration : La caisse d'épées",
   texte:[
-   "La caisse est énorme. Dans la paille, il y a la forme de douze épées. Les épées n'y sont pas. À la place, quelqu'un a laissé douze manches de bois peint et un mot : « Le public veut vous voir faire un effort. »"],
+   "La caisse est énorme. Dans la paille, il y a douze épées qui brillent. Tu en soulèves une et elle ne pèse rien : c'est du bois peint. Un mot est attaché à la poignée. « Le public veut vous voir faire un effort. »"],
   choix:[
    {lib:"Prendre le bois pour le feu",e:{vie:10},donne:["briquet"],suite:"Les épées de bois brûlent très bien. La peinture fait des flammes vertes, et c'est presque joli.",indice:"Vie, Briquet"},
    {lib:"T'entraîner avec, devant les lentilles",e:{cote:12,endurance:1,faim:-8},suite:"Tu frappes l'air pendant une heure. À Aurée, on compte les points. Tu ne sais pas contre qui.",indice:"Cote, Endurance · coûte Faim"},
@@ -3215,7 +3215,7 @@ function epreuve(E,c){while(c&&!c.test&&c.issues)c=c.issues.find(i=>vrai(E,i.si)
  if(stat==="charisme")passif("lecture","Lire les gens");if(lice&&stat==="discretion"){passif("camouflage","Camouflage");passif("o_cape","Cape grise")}
  if(lice&&stat==="agilite")passif("o_corde","Corde",2);if(lice&&stat==="endurance")passif("nage","Nage");const der=ici.dernier||E.noeud==="finale";if(lice&&(E.rival||der))passif("pistage","Pistage");if(der)p-=E.mentor?DUR.mfin:DUR.finale;if(der)passif("objet","Objet de famille",.5);if(c.arme&&!arme(E)){if(E.marques.includes("tir"))passif("tir","Tir");else passif("couteau","Couteau à beurre",2)}
  if(lice&&E.rival){if(c.arme&&GAGES[E.rival]?.an)p-=DUR.pas;if(stat==="charisme"&&E.vies?.deuil[E.rival]){p+=DUR.pas;aides.push("son chagrin")}}
- if(c.arme&&E.edition==="mains")p+=DUR.pas;if(E.mentor)p+=DUR.mentor*DUR.pas;
+ if(c.arme&&E.edition==="mains")p+=DUR.pas;if(E.mentor)p+=(DUR.mentor+(c.ok?.va==="fin_porte"?4:0))*DUR.pas;
  if(E.dope){p+=E.dope*DUR.pas;aides.push("Tonique")}
  if(HISTOIRE[E.noeud]?.lice&&E.edition==="nuit")p+=stat==="discretion"?DUR.pas:stat==="charisme"?0:-DUR.pas;
  const malus=[["vie",30],["faim",20],["soif",20]].filter(([k,v])=>E.s[k]<v).map(x=>x[0]);
@@ -3256,7 +3256,7 @@ const croises=(E,n)=>libres(E).filter(i=>(!n.lien||E.gages[i].lien===n.lien)&&(!
 // les victoires où il ne reste que toi, et ce qui arrive à Valère
 const FINALES={fin_quitte:"toi, ou ⟦l'eau¦la glace¦le gravier¦le vide⟧",fin_cache:"⟦l'eau¦le froid¦le gravier¦le verre⟧, en te cherchant",fin_piege:"ton piège",fin_parole:"les Régisseurs"};
 const viv=(E,i)=>!!E.gages[i]&&!E.gages[i].mort;
-function entrer(E,id){const n=HISTOIRE[id];E.noeud=id;E.tour++;if(n.lice){E.jours=+etape(E)[2]||E.jours||1;if(E.jours>=5&&viv(E,"ami"))E.ensemble=1}E.rival=n.qui&&E.gages[n.qui]?n.qui:null;if(n.rival){const l=croises(E,n),c=l.filter(i=>E.gages[i].lien);E.rival=pioche(E,c.length&&hasard(E)<.5?c:l)}E.autre=n.vie?E.vies[n.vie][E.rival]:null;
+function entrer(E,id){const n=HISTOIRE[id];E.noeud=id;E.tour++;if(n.lice){E.jours=+etape(E)[2]||E.jours||1;if(E.jours>=5&&viv(E,"ami"))E.ensemble=1}E.rival=n.qui&&E.gages[n.qui]?n.qui:null;if(n.rival){const l=croises(E,n),c=l.filter(i=>E.gages[i].lien);E.rival=pioche(E,c.length&&hasard(E)<.5?c:l)}E.autre=n.vie?E.vies?.[n.vie][E.rival]||null:null;
  if(id==="deux")tuer(E,"valere",E.marques.includes("sorti_piege")?FINALES.fin_piege:E.marques.includes("sorti_parole")?FINALES.fin_parole:"⟦l'eau¦la glace¦le gravier¦le vide⟧");if(FINALES[id])for(const i of enVie(E))tuer(E,i,i==="valere"?FINALES[id]:"le froid");if(id==="fin_maren")tuer(E,"ami","toi");
  let l=(n.choix||[]).map((_,i)=>i).filter(i=>vrai(E,n.choix[i].si));
  if(n.tirage){l=l.filter(i=>![n.choix[i].marque||[]].flat().some(m=>E.marques.includes(m)));while(l.length>n.tirage)l.splice(Math.floor(hasard(E)*l.length),1)}
@@ -4115,7 +4115,7 @@ function batirHud(){const ligne=k=>{const s=STATS[k],apt=s.groupe==="apt";return
    apt?el("span",{className:"batons"},...Array.from({length:10},()=>el("i"))):el("span",{className:"barre"},el("i",{className:"trace"}),el("i",{className:"plein"})))};
  const g=x=>Object.keys(STATS).filter(k=>STATS[k].groupe===x).map(ligne),d=el("details",{open:large.matches},el("summary",{textContent:"Fiche complète"}),el("h2",{textContent:"Aptitudes"}),...g("apt"),el("h2",{textContent:"Ce que tu vaux"}),...g("ame"),el("h2",{textContent:"Ce que tu sais"}),el("div",{id:"savoirs"}),
    el("details",{className:"aide"},el("summary",{textContent:"À quoi ça sert ?"}),...[...Object.values(STATS),...Object.values(SAVOIRS),...Object.values(OBJETS)].map(s=>el("p",{},el("b",{textContent:s.nom+". "}),s.aide))));
- hud.replaceChildren(el("div",{className:"identite"},el("div",{className:"medaillon"},el("div",{id:"portrait",role:"img"}),ecu(E.origine)),el("div",{},el("strong",{textContent:E.nom}),el("span",{id:"comptoir",textContent:COMPTOIRS[E.origine].nom}),el("span",{id:"lieu",className:"annee"}),el("span",{id:"jour"}),...(E.edition?[el("span",{className:"annee",textContent:EDITIONS[E.edition].nom,title:EDITIONS[E.edition].regle})]:[]))),el("div",{className:"corps"},...g("corps")),el("div",{className:"zoneparrain"},...g("parrain")),el("div",{id:"direct"}),el("div",{id:"sac"}),el("div",{id:"gages"}),el("div",{id:"contrat"}),d);
+ hud.replaceChildren(el("div",{className:"identite"},el("div",{className:"medaillon"},el("div",{id:"portrait",role:"img"}),ecu(E.origine)),el("div",{},el("strong",{textContent:E.nom}),el("span",{id:"comptoir",textContent:COMPTOIRS[E.origine].nom}),el("span",{id:"lieu",className:"annee"}),el("span",{id:"jour"}),...(E.edition?[el("span",{className:"annee",textContent:EDITIONS[E.edition].nom,title:EDITIONS[E.edition].regle})]:[]))),el("div",{className:"corps"},...g("corps")),el("div",{className:"zoneparrain"},...g("parrain")),el("div",{id:"direct"}),el("div",{id:"sac"}),el("div",{id:"contrat"}),el("div",{id:"gages"}),d);
  const p=$("#portrait");p.style.backgroundImage=`url(${PORTRAITS[E.sexe]})`;p.style.backgroundSize="cover";
  p.setAttribute("aria-label","Portrait de "+E.nom);majHud()}
 large.onchange=()=>{const d=hud.querySelector("details");if(d)d.open=large.matches};
