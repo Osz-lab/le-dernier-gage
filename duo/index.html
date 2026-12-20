@@ -11,6 +11,7 @@ form,.rang{display:flex;gap:.6rem;flex-wrap:wrap;margin:.8rem 0}#code{font-size:
 </main><script>// LIEN : fait communiquer deux appareils par un relais. Aucune connexion directe, donc rien à bloquer pour les box.
 // Les relais sont publics et gratuits (MQTT). Les messages y passent chiffrés : seul le code de la partie permet de les lire.
 // l = new Lien({etat(nom), recu(donnee), delai(ms)}) ; l.creer() donne le code ; l.rejoindre(code) ; l.envoie(donnee) ; l.ferme()
+// Pour reprendre une partie après une fermeture : new Lien({..., id, autreId, reprise:true}) puis le même code. neuf() est appelé à chaque nouvelle rencontre : c'est là qu'on renvoie ce qui a pu se perdre.
 // États : accueil, attend, cherche, relie, coupe, inconnu, plein, sansreseau.
 class Lien{
  static RELAIS=["wss://broker.hivemq.com:8884/mqtt","wss://broker.emqx.io:8084/mqtt"];   // les deux en même temps : il suffit qu'un seul marche
@@ -18,9 +19,9 @@ class Lien{
  static LETTRES="ABCDEFGHJKMNPQRSTUVWXYZ23456789";                  // sans I, L, O, 0, 1 : on les confond
  static hasard=n=>[...crypto.getRandomValues(new Uint32Array(n))].map(x=>Lien.LETTRES[x%Lien.LETTRES.length]).join("");
  static propre=c=>String(c).toUpperCase().replace(/[^A-Z0-9]/g,"");
- constructor(o){this.o=o;this.moi=Lien.hasard(10);this.n=0;this.vus=0;this.attente=[];this.nom="";this.fils=[]}
+ constructor(o){this.o=o;this.moi=Lien.hasard(10);this.id=o.id||Lien.hasard(10);this.autreId=o.autreId||null;this.n=0;this.vus=0;this.attente=[];this.nom="";this.fils=[]}
  etat(nom){if(this.fini||nom===this.nom)return;this.nom=nom;this.o.etat?.(nom)}
- creer(){this.hote=true;this.code=Lien.hasard(6);this.etat("accueil");this.ouvre();return this.code}
+ creer(code){this.hote=true;this.code=code||Lien.hasard(6);this.etat("accueil");this.ouvre();return this.code}
  rejoindre(code){this.hote=false;this.code=Lien.propre(code);this.etat("cherche");this.ouvre()}
  async ouvre(){const t=new TextEncoder(),b=await crypto.subtle.importKey("raw",t.encode(this.code),"PBKDF2",false,["deriveBits"]),x=new Uint8Array(await crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt:t.encode("le-dernier-gage-duo"),iterations:200000},b,384));
   this.cle=await crypto.subtle.importKey("raw",x.slice(0,32),"AES-GCM",false,["encrypt","decrypt"]);this.sujet="gage47/"+[...x.slice(32)].map(v=>v.toString(16).padStart(2,"0")).join("");if(this.fini)return;
@@ -36,20 +37,23 @@ class Lien{
     if(t===2){if(c[1])return w.close();w.send(Lien.trame(0x82,[0,1],this.sujet,[0]))}
     else if(t===9){if(c[2]>2)return w.close();f.pret=true;f.rates=0;if(this.hote&&!this.autre)this.etat("attend");this.bat()}
     else if(t===3){const l=c[0]<<8|c[1];this.lit(c.slice(2+l))}}};
-  w.onclose=()=>{f.pret=false;if(this.fini)return;const p=Lien.PAUSES[f.rates++]??(this.autre?Lien.PAUSES.at(-1):0);if(p)f.retour=setTimeout(()=>this.branche(u,i),p*1000);else f.mort=true;if(!this.fils.some(x=>x.pret)&&this.fils.every(x=>x.rates>1||x.mort)&&this.nom!=="relie")this.etat("sansreseau")}}
+  w.onclose=()=>{f.pret=false;if(this.fini)return;const p=Lien.PAUSES[f.rates++]??(this.autre||this.o.reprise?Lien.PAUSES.at(-1):0);if(p)f.retour=setTimeout(()=>this.branche(u,i),p*1000);else f.mort=true;if(!this.fils.some(x=>x.pret)&&this.fils.every(x=>x.rates>1||x.mort)&&this.nom!=="relie")this.etat("sansreseau")}}
  async dit(m){if(!this.cle)return;const iv=crypto.getRandomValues(new Uint8Array(12)),c=new Uint8Array(await crypto.subtle.encrypt({name:"AES-GCM",iv},this.cle,new TextEncoder().encode(JSON.stringify({de:this.moi,...m})))),b=new Uint8Array(12+c.length);b.set(iv);b.set(c,12);
   for(const f of this.fils)if(f.pret&&f.ws.readyState===1)f.ws.send(Lien.trame(0x30,this.sujet,b))}
  // ---- les messages. Tout passe par les deux relais : les numéros enlèvent les doubles et remettent dans l'ordre ----
  async lit(b){let m;try{m=JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:b.slice(0,12)},this.cle,b.slice(12))))}catch{return}if(this.fini||m.de===this.moi||m.pour&&m.pour!==this.moi)return;
-  if(m.k==="salut"){if(!this.hote)return;if(this.autre&&this.autre!==m.de)return this.dit({k:"plein",pour:m.de});this.autre=m.de;this.dit({k:"ok",pour:m.de});return this.la()}
-  if(m.k==="plein"){if(!this.autre)this.arrete("plein");return}if(m.k==="ok"&&!this.hote&&!this.autre)this.autre=m.de;if(m.de!==this.autre)return;this.la();
+  if(m.k==="salut"){if(!this.hote)return;if(this.autreId&&this.autreId!==(m.id||m.de))return this.dit({k:"plein",pour:m.de});this.dit({k:"ok",id:this.id,pour:m.de});return this.lie(m)}
+  if(m.k==="la"){if(!this.hote&&m.id===this.autreId&&m.de!==this.autre)this.dit({k:"salut",id:this.id});return}
+  if(m.k==="plein"){if(!this.autre)this.arrete("plein");return}if(m.k==="ok"&&!this.hote&&(!this.autreId||this.autreId===(m.id||m.de)))return this.lie(m);if(m.de!==this.autre)return;this.la();
   if(m.k==="adieu")return this.etat("coupe");if("p"in m)this.dit({q:m.p,pour:this.autre});else if("q"in m){this.ms=Math.round(performance.now()-m.q);this.o.delai?.(this.ms)}
   else if("a"in m)this.attente=this.attente.filter(x=>x.n>m.a);else if("n"in m){if(m.n===this.vus+1){this.vus=m.n;this.o.recu?.(m.d)}this.dit({a:this.vus,pour:this.autre})}}
+ // l'autre arrive, ou revient avec une page neuve : on repart de zéro dans les numéros
+ lie(m){const neuf=this.autre!==m.de;if(neuf){this.attente.forEach((x,i)=>x.n=i+1);this.n=this.attente.length;this.vus=0;this.autre=m.de;this.autreId=m.id||m.de}this.la();if(neuf)this.o.neuf?.()}
  la(){this.entendu=Date.now();const avant=this.nom;this.etat("relie");if(avant!=="relie")this.renvoie()}
  renvoie(){for(const m of this.attente.slice(0,20))this.dit({...m,pour:this.autre})}
  bat(){if(this.fini)return;this.tour=(this.tour||0)+1;const t=Date.now();if(this.tour%10===0)for(const f of this.fils)if(f.pret&&f.ws.readyState===1)f.ws.send(new Uint8Array([0xC0,0]));
-  if(!this.autre){if(!this.hote&&this.fils.some(f=>f.pret)){this.debut??=t;if(t-this.debut>16000)return this.arrete("inconnu");this.dit({k:"salut"})}return}
-  if(t-this.entendu>11000)this.etat("coupe");if(this.nom==="coupe"&&!this.hote)this.dit({k:"salut"});this.renvoie();this.dit({p:performance.now(),pour:this.autre})}
+  if(!this.autre){if(!this.hote&&this.fils.some(f=>f.pret)){this.debut??=t;if(t-this.debut>16000&&!this.o.reprise)return this.arrete("inconnu");this.dit({k:"salut",id:this.id})}else if(this.autreId)this.dit({k:"la",id:this.id});return}
+  if(t-this.entendu>11000)this.etat("coupe");if(this.nom==="coupe"&&!this.hote)this.dit({k:"salut",id:this.id});this.renvoie();this.dit({p:performance.now(),pour:this.autre})}
  envoie(d){const m={n:++this.n,d};this.attente.push(m);if(this.autre)this.dit({...m,pour:this.autre})}
  arrete(nom){this.etat(nom);this.ferme()}
  ferme(){if(this.fini)return;if(this.autre)this.dit({k:"adieu",pour:this.autre});this.fini=true;clearInterval(this.pouls);removeEventListener("online",this.reveil);document.removeEventListener("visibilitychange",this.reveil);for(const f of this.fils){clearTimeout(f.retour);const w=f.ws;setTimeout(()=>w?.close(),300)}}
